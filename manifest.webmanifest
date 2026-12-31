@@ -1,0 +1,20 @@
+{
+  "name": "Vibrun — Catch your stride",
+  "short_name": "Vibrun",
+  "description": "Offline-first 3D OSM run tracking, pace-smart auto start/pause/stop, PB vault, direct photo/video capture, and runner networking.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090A0C",
+  "theme_color": "#090A0C",
+  "categories": ["health", "fitness", "sports", "social"],
+  "icons": [
+    {
+      "src": "/icons/vibrun-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
