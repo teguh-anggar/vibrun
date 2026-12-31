@@ -3,5 +3,11 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+.certs/
+www/
+node_modules/
+android/
+ios/
+Vibrun-*.apk
 .DS_Store
 .env

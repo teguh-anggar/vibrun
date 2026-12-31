@@ -10,8 +10,12 @@ import argparse
 import json
 import mimetypes
 import os
+import socket
 import sqlite3
+import ssl
+import subprocess
 import sys
+import threading
 import uuid
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -22,6 +26,13 @@ from urllib.parse import urlparse
 
 APP_DIR = Path(__file__).resolve().parent
 DB_PATH = APP_DIR / "vibrun.db"
+CERTS_DIR = APP_DIR / ".certs"
+SERVER_INFO: dict[str, Any] = {
+    "lan_ip": "127.0.0.1",
+    "http_port": 8095,
+    "https_port": 0,
+    "https_enabled": False,
+}
 
 # Ensure correct MIME types across Linux distros for ES modules & PWA files
 mimetypes.add_type("application/javascript", ".mjs")
@@ -29,6 +40,65 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("video/webm", ".webm")
+
+
+def detect_lan_ip() -> str:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("10.255.255.255", 1))
+        ip = sock.getsockname()[0]
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    finally:
+        sock.close()
+    return "127.0.0.1"
+
+
+def ensure_local_tls_cert(certs_dir: Path, lan_ip: str) -> tuple[Path, Path] | None:
+    """Generate a self-signed SAN TLS cert for local Wi-Fi HTTPS PWA installation."""
+    certs_dir.mkdir(parents=True, exist_ok=True)
+    cert_path = certs_dir / "vibrun-local.pem"
+    key_path = certs_dir / "vibrun-local.key"
+    meta_path = certs_dir / "san-ip.txt"
+
+    if cert_path.exists() and key_path.exists() and meta_path.exists():
+        if meta_path.read_text(encoding="utf-8").strip() == lan_ip:
+            return cert_path, key_path
+
+    san_entries = ["DNS:localhost", "IP:127.0.0.1"]
+    if lan_ip and lan_ip != "127.0.0.1":
+        san_entries.append(f"IP:{lan_ip}")
+    san = ",".join(san_entries)
+
+    cmd = [
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-sha256",
+        "-days",
+        "365",
+        "-keyout",
+        str(key_path),
+        "-out",
+        str(cert_path),
+        "-subj",
+        "/CN=Vibrun Local PWA",
+        "-addext",
+        f"subjectAltName={san}",
+    ]
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        if res.returncode == 0 and cert_path.exists() and key_path.exists():
+            meta_path.write_text(lan_ip, encoding="utf-8")
+            return cert_path, key_path
+    except Exception:
+        return None
+    return None
 
 
 def utc_now() -> str:
@@ -599,6 +669,24 @@ class VibrunHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"status": "ok", "app": "vibrun", "server_time": utc_now()})
             return
 
+        if path == "/api/lan-info":
+            ip = SERVER_INFO["lan_ip"]
+            hp = SERVER_INFO["http_port"]
+            sp = SERVER_INFO["https_port"]
+            enabled = bool(SERVER_INFO["https_enabled"])
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "lan_ip": ip,
+                    "http_port": hp,
+                    "https_port": sp if enabled else 0,
+                    "https_enabled": enabled,
+                    "http_url": f"http://{ip}:{hp}/",
+                    "https_url": f"https://{ip}:{sp}/" if enabled else None,
+                },
+            )
+            return
+
         if path == "/v1/bootstrap":
             self._send_json(HTTPStatus.OK, get_bootstrap_payload())
             return
@@ -621,8 +709,8 @@ class VibrunHandler(SimpleHTTPRequestHandler):
                 conn.close()
             return
 
-        # Block exposing raw sqlite db or server source over HTTP
-        if path.endswith((".py", ".db", ".db-wal", ".db-shm", ".sh")):
+        # Block exposing raw sqlite db, server source, or TLS private keys over HTTP
+        if path.endswith((".py", ".db", ".db-wal", ".db-shm", ".sh", ".pem", ".key", ".crt")) or "/.certs/" in path:
             self.send_error(HTTPStatus.FORBIDDEN)
             return
 
@@ -729,19 +817,47 @@ class VibrunHandler(SimpleHTTPRequestHandler):
 def main() -> None:
     parser = argparse.ArgumentParser(description="Vibrun Mobile v1 PWA & Sync Server")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface (use 0.0.0.0 for phone LAN install)")
-    parser.add_argument("--port", type=int, default=8095, help="Port number (default: 8095)")
+    parser.add_argument("--port", type=int, default=8095, help="HTTP port number (default: 8095)")
+    parser.add_argument("--https-port", type=int, default=8443, help="HTTPS port for mobile PWA install (0 to disable)")
     args = parser.parse_args()
 
     init_db()
-    server = ThreadingHTTPServer((args.host, args.port), VibrunHandler)
-    print(f"Vibrun v1 running at http://{args.host}:{args.port}")
-    print(f"Offline PWA shell: {APP_DIR}")
-    print(f"SQLite sync store: {DB_PATH}")
+    lan_ip = detect_lan_ip()
+    SERVER_INFO["lan_ip"] = lan_ip
+    SERVER_INFO["http_port"] = args.port
+    SERVER_INFO["https_port"] = args.https_port
+    SERVER_INFO["https_enabled"] = False
+
+    http_server = ThreadingHTTPServer((args.host, args.port), VibrunHandler)
+    https_server: ThreadingHTTPServer | None = None
+
+    if args.https_port and args.https_port > 0:
+        cert_pair = ensure_local_tls_cert(CERTS_DIR, lan_ip)
+        if cert_pair:
+            cert_path, key_path = cert_pair
+            try:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
+                https_server = ThreadingHTTPServer((args.host, args.https_port), VibrunHandler)
+                https_server.socket = ctx.wrap_socket(https_server.socket, server_side=True)
+                SERVER_INFO["https_enabled"] = True
+                threading.Thread(target=https_server.serve_forever, daemon=True).start()
+            except Exception as exc:
+                print(f"[vibrun] HTTPS listener skipped: {exc}")
+                https_server = None
+
+    print(f"Vibrun v1 Desktop HTTP:  http://127.0.0.1:{args.port}")
+    if SERVER_INFO["https_enabled"]:
+        print(f"Vibrun v1 Mobile HTTPS:  https://{lan_ip}:{args.https_port}  (scan QR in app to install!)")
+    print(f"Offline PWA shell:       {APP_DIR}")
+    print(f"SQLite sync store:       {DB_PATH}")
     try:
-        server.serve_forever()
+        http_server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping Vibrun server...")
-        server.server_close()
+        http_server.server_close()
+        if https_server:
+            https_server.server_close()
 
 
 if __name__ == "__main__":

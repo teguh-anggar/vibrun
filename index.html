@@ -4,13 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#090A0C" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Vibrun" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Vibrun — Catch your stride</title>
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="/icons/vibrun-icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/vibrun-icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="device-stage">
@@ -18,7 +22,7 @@
       <!-- Top Minimal Header -->
       <header class="topbar">
         <div class="brand">
-          <img src="/icons/vibrun-icon.svg" alt="Vibrun" class="brand-logo" />
+          <img src="./icons/vibrun-icon.svg" alt="Vibrun" class="brand-logo" />
           <div class="brand-copy">
             <span class="brand-name">VIBRUN</span>
             <span class="brand-tag" id="headerSubtitle">catch your stride</span>
@@ -38,6 +42,18 @@
           <button class="icon-btn" id="quickCamBtn" title="Direct In-App Camera" aria-label="Open camera">◎</button>
         </div>
       </header>
+
+      <!-- Mobile Install Banner (Auto-hides when launched standalone) -->
+      <div class="install-banner hidden" id="installBanner">
+        <div>
+          <strong>📲 Install Vibrun App</strong>
+          <span id="installBannerSub">Offline-ready on iPhone &amp; Android</span>
+        </div>
+        <div class="recovery-btns">
+          <button class="btn-mini primary" id="installBannerBtn">Install</button>
+          <button class="btn-mini ghost" id="installBannerDismissBtn" aria-label="Dismiss install banner">✕</button>
+        </div>
+      </div>
 
       <!-- Zero-Data-Loss Recovery Banner -->
       <div class="recovery-banner hidden" id="recoveryBanner">
@@ -257,6 +273,17 @@
             </div>
           </div>
 
+          <div class="card wear-you-card" id="youInstallCard">
+            <div class="crew-row">
+              <div class="avatar" style="background:var(--volt);font-size:11px">APP</div>
+              <div class="crew-info">
+                <strong id="youInstallTitle">Install on Mobile Device</strong>
+                <span id="youInstallSub">Scan QR for phone HTTPS, Add to Home Screen, or Android APK</span>
+              </div>
+              <button class="btn-mini primary" id="youInstallBtn">Install</button>
+            </div>
+          </div>
+
           <h3 class="sub-head">Personal Bests (PB Vault)</h3>
           <div class="pb-grid" id="pbGrid"></div>
 
@@ -468,11 +495,57 @@
           <div class="card-list compact" id="wearableCatalogList"></div>
         </div>
       </div>
+
+      <!-- Mobile Install Modal (1-Tap PWA + Offline QR + iOS/Android Guides) -->
+      <div class="modal-backdrop" id="installModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="pill-tag success" id="installModeBadge">PWA + ANDROID APK READY</span>
+              <h3>Install Vibrun on Mobile</h3>
+            </div>
+            <button class="icon-btn" id="closeInstallBtn" aria-label="Close install dialog">✕</button>
+          </div>
+
+          <div class="install-checks" id="installChecks">
+            <span class="check-pill" id="chkHttps">HTTPS</span>
+            <span class="check-pill" id="chkSw">Offline SW</span>
+            <span class="check-pill" id="chkStandalone">App Mode</span>
+          </div>
+
+          <button class="btn-block primary hidden" id="btnNativeInstallNow">Install Vibrun Now (1-Tap)</button>
+
+          <div class="qr-box">
+            <canvas id="installQrCanvas" width="204" height="204" aria-label="QR code to open Vibrun on mobile"></canvas>
+            <div class="qr-url-row">
+              <code id="installUrlText">https://127.0.0.1:8443/</code>
+              <button class="btn-mini ghost" id="btnCopyInstallUrl">Copy</button>
+            </div>
+            <span class="muted" id="installQrHint">Scan with your phone camera (same Wi-Fi or hosted HTTPS link).</span>
+          </div>
+
+          <div class="install-guides">
+            <div class="guide-card">
+              <strong>Android (Chrome / Brave)</strong>
+              <p>Tap <b>⋮ → Install app</b> for full standalone offline mode, or download <code>Vibrun-v1.apk</code> from the GitHub Actions workflow artifact.</p>
+            </div>
+            <div class="guide-card">
+              <strong>iPhone / iPad (Safari)</strong>
+              <p>Open the URL in <b>Safari</b> → tap <b>Share (↑)</b> → <b>Add to Home Screen</b> → <b>Add</b>. Launches full-screen offline.</p>
+            </div>
+            <div class="guide-card">
+              <strong>Local Wi-Fi TLS Note</strong>
+              <p>On local <code>https://&lt;LAN-IP&gt;:8443</code>, tap <b>Advanced → Proceed</b> once to trust the local certificate and unlock GPS, Camera &amp; BLE.</p>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- Optional MapLibre GL JS (cached by SW; auto-falls back to built-in 3D terrain canvas offline) -->
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous" defer></script>
-  <script type="module" src="/js/app.mjs"></script>
+  <script type="module" src="./js/app.mjs"></script>
 </body>
 </html>

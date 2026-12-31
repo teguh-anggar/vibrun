@@ -697,6 +697,7 @@ All write endpoints accept an `Idempotency-Key` header (client-generated UUID) t
 - OpenStreetMap + 3D terrain route viewer (MapLibre GL + Terrarium DEM + seamless offline 3D terrain mesh fallback) with fly-through replay and photo/video pins.
 - On-device PB detection (`1K`, `5K`, `10K`, `20K`, `Half`, `Marathon`, `50K`) & trophy vault.
 - **Wearable Connectivity v1 (Xiaomi Smart Band 9 Active `M2435B1`)**: Web Bluetooth GATT driver + realistic BLE simulator, live HR (`BPM` + `Z1–Z5`), wrist cadence (`spm`), tunnel cadence guard, wrist-haptic cues, and extensible smart band/watch catalog.
+- **Mobile Installation & Packaging Pipeline**: Full PNG/maskable app icons (`192`, `512`, `maskable-512`, `apple-touch-icon-180`, rich install screenshot), relative-path GitHub Pages PWA deploy, dual HTTP/HTTPS (`:8095` / `:8443`) local Wi-Fi server with SAN TLS cert + offline ISO QR installer (`js/install.mjs`), and **Capacitor + GitHub Actions** workflow generating downloadable `Vibrun-v1.apk`.
 - Direct in-app Photo & Video capture with Minimalist Vibe Stat Overlays, unified social feed (`Vibes`), and distance-tier Runner Networking (`Crew`).
 
 ### Phase 2 — Native Beta & Off-Grid Terrain Packs

@@ -1,24 +1,28 @@
-const CACHE_SHELL = 'vibrun-shell-v2';
+const CACHE_SHELL = 'vibrun-shell-v3';
 const CACHE_TILES = 'vibrun-tiles-v1';
 
 const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/styles.css',
-  '/manifest.webmanifest',
-  '/icons/vibrun-icon.svg',
-  '/js/core-engine.mjs',
-  '/js/wearable.mjs',
-  '/js/db.mjs',
-  '/js/map3d.mjs',
-  '/js/camera.mjs',
-  '/js/app.mjs',
+  './',
+  './index.html',
+  './styles.css',
+  './manifest.webmanifest',
+  './icons/vibrun-icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './js/core-engine.mjs',
+  './js/wearable.mjs',
+  './js/install.mjs',
+  './js/db.mjs',
+  './js/map3d.mjs',
+  './js/camera.mjs',
+  './js/app.mjs',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_SHELL).then(async (cache) => {
-      // Cache each same-origin asset resiliently so offline installs stay reliable
       for (const url of APP_SHELL) {
         try {
           await cache.add(url);
@@ -50,8 +54,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never intercept local mutation or health endpoints; let app handle offline fallback cleanly
-  if (url.origin === self.location.origin && (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/api/'))) {
+  // Never cache local mutation or health/LAN info endpoints
+  if (url.origin === self.location.origin && (url.pathname.includes('/v1/') || url.pathname.includes('/api/'))) {
     event.respondWith(
       fetch(req).catch(() =>
         new Response(JSON.stringify({ offline: true }), {
@@ -63,7 +67,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache OpenStreetMap, Terrarium DEM, and MapLibre CDN tiles cache-first for offline 3D route viewing
+  // Cache OpenStreetMap, Terrarium DEM, and MapLibre assets cache-first for offline 3D route viewing
   const isMapAsset =
     url.hostname.includes('openstreetmap.org') ||
     url.hostname.includes('elevation-tiles-prod') ||
@@ -101,7 +105,7 @@ self.addEventListener('fetch', (event) => {
           }
           return fresh;
         })
-        .catch(() => cached || caches.match('/index.html'));
+        .catch(() => cached || caches.match('./index.html'));
       return cached || fetchPromise;
     })
   );

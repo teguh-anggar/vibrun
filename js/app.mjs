@@ -24,6 +24,10 @@ import {
   HR_ZONES,
   WearableManager,
 } from './wearable.mjs';
+import {
+  MobileInstallManager,
+  renderQrToCanvas,
+} from './install.mjs';
 
 const state = {
   activeTab: 'run',
@@ -88,6 +92,11 @@ const wearable = new WearableManager({
     renderWearableUI();
   },
 });
+const installer = new MobileInstallManager({
+  onChange: () => renderInstallUI(),
+});
+let installBannerDismissed = false;
+let currentInstallUrl = '';
 
 function $(id) {
   return document.getElementById(id);
@@ -143,13 +152,14 @@ async function init() {
 
   renderAll();
   renderWearableUI();
+  renderInstallUI();
   updateOnlineUI();
 }
 
 async function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
     try {
-      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      await navigator.serviceWorker.register('./sw.js', { scope: './' });
     } catch (_err) {
       // Non-fatal in insecure or restricted previews
     }
@@ -785,7 +795,7 @@ function generateShareCardPng() {
 
 async function trySyncFromServer() {
   try {
-    const res = await fetch('/v1/bootstrap');
+    const res = await fetch('./v1/bootstrap');
     if (!res.ok) return;
     const data = await res.json();
     // Merge remote posts without clobbering local-only pending posts
@@ -824,7 +834,7 @@ async function drainOutbox() {
     return;
   }
   try {
-    const res = await fetch('/v1/sync', {
+    const res = await fetch('./v1/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items: pending }),
@@ -1422,6 +1432,50 @@ function bindEvents() {
     toast('Wearable disconnected');
   });
 
+  // Mobile Install Banner & Modal actions
+  const openInstallModal = async () => {
+    renderInstallUI();
+    $('installModal').classList.add('open');
+    currentInstallUrl = await installer.resolveInstallUrl();
+    $('installUrlText').textContent = currentInstallUrl;
+    renderQrToCanvas($('installQrCanvas'), currentInstallUrl, { size: 204 });
+    const isLocalHttps = currentInstallUrl.startsWith('https://') && /192\.168|10\.|172\./.test(currentInstallUrl);
+    $('installQrHint').textContent = isLocalHttps
+      ? 'Local Wi-Fi HTTPS ready — scan with phone camera & proceed once to install!'
+      : 'Scan with your phone camera or copy the link to install offline.';
+  };
+  $('installBannerBtn').addEventListener('click', async () => {
+    if (installer.canPromptNative()) {
+      const res = await installer.triggerNativeInstall();
+      if (res.outcome === 'accepted') {
+        toast('Vibrun installed on your device!');
+        return;
+      }
+    }
+    await openInstallModal();
+  });
+  $('installBannerDismissBtn').addEventListener('click', () => {
+    installBannerDismissed = true;
+    $('installBanner').classList.add('hidden');
+  });
+  $('youInstallBtn').addEventListener('click', openInstallModal);
+  $('closeInstallBtn').addEventListener('click', () => $('installModal').classList.remove('open'));
+  $('btnNativeInstallNow').addEventListener('click', async () => {
+    const res = await installer.triggerNativeInstall();
+    if (res.outcome === 'accepted') {
+      $('installModal').classList.remove('open');
+      toast('Vibrun installed!');
+    }
+  });
+  $('btnCopyInstallUrl').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(currentInstallUrl || window.location.href);
+      toast('Install URL copied!');
+    } catch (_err) {
+      toast('Select and copy the URL shown above');
+    }
+  });
+
   // Recovery Banner
   $('recoveryReviewBtn').addEventListener('click', () => {
     if (state.pendingDraft) {
@@ -1728,6 +1782,47 @@ function bindEvents() {
     drainOutbox();
   });
   window.addEventListener('offline', () => updateOnlineUI());
+}
+
+function renderInstallUI() {
+  const s = installer.snapshot();
+  const banner = $('installBanner');
+  if (banner) {
+    banner.classList.toggle('hidden', s.isInstalled || installBannerDismissed);
+    $('installBannerBtn').textContent = s.canPromptNative ? 'Install Now' : 'Install';
+    $('installBannerSub').textContent = s.canPromptNative
+      ? '1-tap native app install ready!'
+      : 'Offline-ready on iPhone & Android';
+  }
+  const btnNative = $('btnNativeInstallNow');
+  if (btnNative) btnNative.classList.toggle('hidden', !s.canPromptNative || s.isInstalled);
+
+  const setCheck = (id, ok, label) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = `${ok ? '✓' : '·'} ${label}`;
+    el.className = `check-pill ${ok ? 'ok' : 'warn'}`;
+  };
+  setCheck('chkHttps', s.isSecure, s.isSecure ? 'HTTPS Secure' : 'Needs HTTPS');
+  setCheck('chkSw', s.hasServiceWorker, 'Offline SW');
+  setCheck('chkStandalone', s.isInstalled, s.isInstalled ? 'Installed' : 'Ready');
+
+  const youTitle = $('youInstallTitle');
+  const youSub = $('youInstallSub');
+  const youBtn = $('youInstallBtn');
+  if (youTitle && youSub && youBtn) {
+    if (s.isInstalled) {
+      youTitle.textContent = 'Vibrun Installed';
+      youSub.textContent = 'Running standalone offline · tap to share QR';
+      youBtn.textContent = 'Share';
+    } else {
+      youTitle.textContent = 'Install on Mobile Device';
+      youSub.textContent = s.canPromptNative
+        ? '1-tap install ready for this device'
+        : 'Scan QR for phone HTTPS, Home Screen, or Android APK';
+      youBtn.textContent = 'Install';
+    }
+  }
 }
 
 init();
