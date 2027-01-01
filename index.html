@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090A0C" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Vibrun" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Vibrun — Catch your stride</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/vibrun-icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="device-stage">
+    <div class="phone-shell" id="appShell">
+      <!-- Top Minimal Header -->
+      <header class="topbar">
+        <div class="brand">
+          <img src="./icons/vibrun-icon.svg" alt="Vibrun" class="brand-logo" />
+          <div class="brand-copy">
+            <span class="brand-name">VIBRUN</span>
+            <span class="brand-tag" id="headerSubtitle">catch your stride</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="status-pill wearable-pill" id="wearableTopBtn" title="Wearable &amp; Xiaomi Smart Band 9 Active">
+            <span class="wear-dot"></span>
+            <span id="wearableTopLabel">Band</span>
+          </button>
+          <button class="status-pill online" id="offlineToggleBtn" title="Toggle simulated offline/airplane mode">
+            <span class="status-dot"></span>
+            <span id="offlineToggleLabel">Online</span>
+            <span class="outbox-chip hidden" id="outboxChip">0</span>
+          </button>
+          <button class="icon-btn" id="themeToggleBtn" title="Switch Obsidian / Daylight theme" aria-label="Toggle theme">◐</button>
+          <button class="icon-btn" id="quickCamBtn" title="Direct In-App Camera" aria-label="Open camera">◎</button>
+        </div>
+      </header>
+
+      <!-- Mobile Install Banner (Auto-hides when launched standalone) -->
+      <div class="install-banner hidden" id="installBanner">
+        <div>
+          <strong>📲 Install Vibrun App</strong>
+          <span id="installBannerSub">Offline-ready on iPhone &amp; Android</span>
+        </div>
+        <div class="recovery-btns">
+          <button class="btn-mini primary" id="installBannerBtn">Install</button>
+          <button class="btn-mini ghost" id="installBannerDismissBtn" aria-label="Dismiss install banner">✕</button>
+        </div>
+      </div>
+
+      <!-- Zero-Data-Loss Recovery Banner -->
+      <div class="recovery-banner hidden" id="recoveryBanner">
+        <div>
+          <strong id="recoveryTitle">Recovered Unsaved Draft</strong>
+          <span id="recoverySub">0.00 km stored safely offline</span>
+        </div>
+        <div class="recovery-btns">
+          <button class="btn-mini primary" id="recoveryReviewBtn">Review</button>
+          <button class="btn-mini ghost" id="recoveryDismissBtn">Dismiss</button>
+        </div>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div class="toast-stack" id="toastStack"></div>
+
+      <!-- Scrollable Viewport -->
+      <main class="viewport" id="viewport">
+        <!-- TAB 1: RUN (3D OSM Map + Pace-Autonomous Engine) -->
+        <section class="tab-view active" id="tab-run">
+          <div class="map-card">
+            <div class="map-stage" id="runMapContainer"></div>
+            <div class="map-controls-row">
+              <button class="map-chip active" id="btnMap3D">3D</button>
+              <button class="map-chip" id="btnMapMode">OSM Live</button>
+              <button class="map-chip" id="btnMapFly">Fly</button>
+              <button class="map-chip" id="btnMapReset">↺</button>
+            </div>
+            <div class="run-state-badge idle" id="runStateBadge">IDLE · READY</div>
+          </div>
+
+          <!-- Active / Target Tier Bar -->
+          <div class="tier-strip" id="runTierStrip">
+            <button class="tier-pill active" data-tier="5K">5K</button>
+            <button class="tier-pill" data-tier="10K">10K</button>
+            <button class="tier-pill" data-tier="20K">20K</button>
+            <button class="tier-pill" data-tier="50K_PLUS">&gt;=50K</button>
+            <span class="tier-active-label" id="activeCategoryLabel">5K Rhythm</span>
+          </div>
+
+          <!-- Hero Telemetry Readout -->
+          <div class="telemetry-hero">
+            <div class="hero-dist">
+              <span class="metric-huge" id="metricDist">0.00</span>
+              <span class="metric-unit">KM</span>
+            </div>
+            <div class="hero-subgrid">
+              <div class="metric-box">
+                <span class="metric-label">PACE</span>
+                <span class="metric-val" id="metricPace">--'--"</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">MOVING</span>
+                <span class="metric-val" id="metricTime">00:00</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">ELEV</span>
+                <span class="metric-val" id="metricElev">+0m</span>
+              </div>
+            </div>
+            <!-- Live Wearable Biometric Strip (Xiaomi Smart Band 9 Active) -->
+            <div class="wearable-strip" id="wearableRunStrip" role="button" tabindex="0">
+              <div class="wear-unpaired" id="wearUnpairedRow">
+                <span>⌚ Pair Xiaomi Smart Band 9 Active · Live HR &amp; Cadence</span>
+                <span class="wear-connect-chip">Connect</span>
+              </div>
+              <div class="wear-paired hidden" id="wearPairedRow">
+                <div class="wear-stat">
+                  <span class="metric-label">HEART RATE</span>
+                  <strong class="wear-hr"><i class="hr-pulse">♥</i> <span id="metricHr">--</span></strong>
+                </div>
+                <div class="wear-stat">
+                  <span class="metric-label">ZONE</span>
+                  <span class="zone-pill" id="metricHrZone">Z1</span>
+                </div>
+                <div class="wear-stat">
+                  <span class="metric-label">CADENCE</span>
+                  <strong id="metricCadence">-- <small>spm</small></strong>
+                </div>
+                <div class="wear-stat right">
+                  <span class="metric-label" id="wearStripName">BAND 9 ACT</span>
+                  <strong id="metricWearBat">92%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Run Action Dock -->
+          <div class="run-actions">
+            <button class="btn-circle secondary" id="btnMidCamPhoto" title="Mid-run photo (GPS keeps running)">📷</button>
+            <button class="btn-primary-run" id="btnPrimaryRun">ARM AUTO</button>
+            <button class="btn-circle secondary" id="btnMidCamVideo" title="Mid-run video clip">🎥</button>
+          </div>
+          <div class="run-secondary-actions">
+            <button class="btn-ghost-sm" id="btnManualStart">Force Start</button>
+            <button class="btn-ghost-sm hidden" id="btnPauseResume">Pause</button>
+            <button class="btn-ghost-sm danger hidden" id="btnFinishRun">Finish Draft</button>
+            <button class="btn-ghost-sm" id="btnRealGpsToggle">GPS: Sim</button>
+          </div>
+
+          <!-- Mid-Run Captured Media Strip -->
+          <div class="mid-media-strip hidden" id="midMediaStrip"></div>
+
+          <!-- Interactive Pace-Autonomous Lab / Simulator Drawer -->
+          <details class="sim-drawer" open>
+            <summary>
+              <span>Pace Auto-Pilot Simulator</span>
+              <span class="sim-hint" id="simPaceReadout">0.0 m/s · Stopped</span>
+            </summary>
+            <div class="sim-body">
+              <label class="sim-slider-wrap">
+                <span>Movement Pace</span>
+                <input type="range" id="paceSlider" min="0" max="5.0" step="0.05" value="0" />
+              </label>
+              <div class="sim-presets">
+                <button class="chip-btn" data-speed="0">Stop</button>
+                <button class="chip-btn" data-speed="0.9">Walk</button>
+                <button class="chip-btn" data-speed="2.75">6'03"</button>
+                <button class="chip-btn" data-speed="3.6">4'38"</button>
+                <button class="chip-btn" data-speed="4.2">3'58"</button>
+              </div>
+              <div class="sim-quick-row">
+                <button class="chip-btn accent" id="btnSimPlusKm">+1 KM Split</button>
+                <button class="chip-btn" id="btnSimHit5K">Demo 5K PB</button>
+                <button class="chip-btn" id="btnFastDemoMode">Fast Auto-Stop: ON</button>
+              </div>
+              <div class="sim-status-bar">
+                <span id="autoPilotNote">Arm run, then slide pace &le; 9'30"/km to Auto-Start.</span>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- TAB 2: TRAIN (5K, 10K, 20K, >=50K Categorized Plans) -->
+        <section class="tab-view" id="tab-train">
+          <div class="section-head">
+            <div>
+              <h2>Training Tiers</h2>
+              <p class="muted">Structured programs categorized by distance.</p>
+            </div>
+            <span class="pill-tag" id="weeklyVolumePill">0.0 km wk</span>
+          </div>
+          <div class="filter-tabs" id="trainTierFilter">
+            <button class="filter-chip active" data-tier="ALL">All</button>
+            <button class="filter-chip" data-tier="5K">5K</button>
+            <button class="filter-chip" data-tier="10K">10K</button>
+            <button class="filter-chip" data-tier="20K">20K</button>
+            <button class="filter-chip" data-tier="50K_PLUS">&gt;=50K</button>
+          </div>
+          <div class="card-list" id="trainingList"></div>
+        </section>
+
+        <!-- TAB 3: VIBES (In-App Social Feed + Share + Replies) -->
+        <section class="tab-view" id="tab-vibes">
+          <div class="section-head">
+            <div>
+              <h2>Vibes</h2>
+              <p class="muted">Runs, clips, threads &amp; community exposure.</p>
+            </div>
+            <button class="btn-mini primary" id="openComposerBtn">+ Post</button>
+          </div>
+          <div class="filter-tabs" id="feedFilterTabs">
+            <button class="filter-chip active" data-filter="ALL">All</button>
+            <button class="filter-chip" data-filter="5K">5K</button>
+            <button class="filter-chip" data-filter="10K">10K</button>
+            <button class="filter-chip" data-filter="20K">20K</button>
+            <button class="filter-chip" data-filter="50K_PLUS">&gt;=50K</button>
+          </div>
+          <div class="card-list" id="feedList"></div>
+        </section>
+
+        <!-- TAB 4: CREW (Runner Networking + Pace Clubs) -->
+        <section class="tab-view" id="tab-crew">
+          <div class="section-head">
+            <div>
+              <h2>Crew</h2>
+              <p class="muted">Connect with runners by distance tier &amp; pace.</p>
+            </div>
+          </div>
+          <div class="filter-tabs" id="crewTierFilter">
+            <button class="filter-chip active" data-tier="ALL">All Tiers</button>
+            <button class="filter-chip" data-tier="5K">5K</button>
+            <button class="filter-chip" data-tier="10K">10K</button>
+            <button class="filter-chip" data-tier="20K">20K</button>
+            <button class="filter-chip" data-tier="50K_PLUS">&gt;=50K</button>
+          </div>
+          <h3 class="sub-head">Pace Crews &amp; Clubs</h3>
+          <div class="card-list compact" id="clubList"></div>
+          <h3 class="sub-head">Discover Runners</h3>
+          <div class="card-list compact" id="runnerList"></div>
+        </section>
+
+        <!-- TAB 5: YOU (PB Vault + Categorized Run Log + Offline Trash) -->
+        <section class="tab-view" id="tab-you">
+          <div class="profile-hero">
+            <div class="avatar lg">VR</div>
+            <div>
+              <h2>You · Vibrun</h2>
+              <p class="muted">@you.vibrun · Offline-first athlete</p>
+            </div>
+          </div>
+          <div class="profile-stats-row">
+            <div><strong id="statTotalRuns">0</strong><span>Runs</span></div>
+            <div><strong id="statTotalKm">0.0</strong><span>Total km</span></div>
+            <div><strong id="statPbCount">0</strong><span>PBs</span></div>
+            <div><strong id="statOutboxCount">0</strong><span>Queued</span></div>
+          </div>
+
+          <div class="card wear-you-card" id="youWearableCard">
+            <div class="crew-row">
+              <div class="avatar" style="background:var(--cyan)">9A</div>
+              <div class="crew-info">
+                <strong id="youWearableTitle">No Wearable Paired</strong>
+                <span id="youWearableSub">Pair Xiaomi Smart Band 9 Active for live HR &amp; cadence</span>
+              </div>
+              <button class="btn-mini primary" id="youWearableBtn">Pair</button>
+            </div>
+          </div>
+
+          <div class="card wear-you-card" id="youInstallCard">
+            <div class="crew-row">
+              <div class="avatar" style="background:var(--volt);font-size:11px">APP</div>
+              <div class="crew-info">
+                <strong id="youInstallTitle">Install on Mobile Device</strong>
+                <span id="youInstallSub">Scan QR for phone HTTPS, Add to Home Screen, or Android APK</span>
+              </div>
+              <button class="btn-mini primary" id="youInstallBtn">Install</button>
+            </div>
+          </div>
+
+          <h3 class="sub-head">Personal Bests (PB Vault)</h3>
+          <div class="pb-grid" id="pbGrid"></div>
+
+          <h3 class="sub-head">Activity History</h3>
+          <div class="card-list compact" id="historyList"></div>
+
+          <h3 class="sub-head hidden" id="trashHeading">7-Day Local Trash</h3>
+          <div class="card-list compact" id="trashList"></div>
+        </section>
+      </main>
+
+      <!-- Bottom Floating Minimal Dock -->
+      <nav class="bottom-nav">
+        <button class="nav-item active" data-tab="run">
+          <span class="nav-ico">▲</span>
+          <span>Run</span>
+        </button>
+        <button class="nav-item" data-tab="train">
+          <span class="nav-ico">▤</span>
+          <span>Train</span>
+        </button>
+        <button class="nav-item" data-tab="vibes">
+          <span class="nav-ico">◈</span>
+          <span>Vibes</span>
+        </button>
+        <button class="nav-item" data-tab="crew">
+          <span class="nav-ico">◎</span>
+          <span>Crew</span>
+        </button>
+        <button class="nav-item" data-tab="you">
+          <span class="nav-ico">◉</span>
+          <span>You</span>
+        </button>
+      </nav>
+
+      <!-- Cancelable Smart Auto-Stop Countdown Overlay -->
+      <div class="modal-backdrop" id="autoStopModal">
+        <div class="countdown-sheet">
+          <span class="pill-tag warn">SMART AUTO-STOP</span>
+          <div class="countdown-ring">
+            <span id="autoStopNumber">8</span>
+          </div>
+          <h3>Still running?</h3>
+          <p class="muted">No pace detected past cooldown. Stationary tail will be trimmed so your pace &amp; PBs stay pure.</p>
+          <div class="modal-btn-row">
+            <button class="btn-block primary" id="autoStopCancelBtn">Keep Running</button>
+            <button class="btn-block ghost" id="autoStopFinishNowBtn">Finish &amp; Save Draft</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Post-Run Review & Share Sheet (Committed Locally!) -->
+      <div class="modal-backdrop" id="reviewModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="pill-tag success">SAVED DRAFT · SAFE TO CLOSE</span>
+              <h3 id="reviewCategoryTitle">5K Rhythm</h3>
+            </div>
+            <button class="icon-btn" id="closeReviewBtn" aria-label="Close review">✕</button>
+          </div>
+          <div id="reviewPbBanner" class="pb-celebration hidden"></div>
+          <div class="review-map-box" id="reviewMapContainer"></div>
+          <div class="review-metrics" id="reviewMetrics"></div>
+          <div class="review-splits" id="reviewSplits"></div>
+          <div class="review-media-row" id="reviewMediaRow"></div>
+          <input type="text" class="text-input" id="reviewTitleInput" placeholder="Run title (e.g. Morning Coastal Vibe)" />
+          <textarea class="text-area" id="reviewCaptionInput" rows="2" placeholder="Drop a note for your crew..."></textarea>
+          <div class="review-tools">
+            <button class="chip-btn" id="reviewCamPhotoBtn">+ Photo</button>
+            <button class="chip-btn" id="reviewCamVideoBtn">+ Video</button>
+            <button class="chip-btn" id="reviewExportCardBtn">Export Card</button>
+          </div>
+          <div class="modal-btn-row">
+            <button class="btn-block ghost danger" id="reviewDiscardBtn">Trash (7d)</button>
+            <button class="btn-block primary" id="reviewSaveShareBtn">Save &amp; Share</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct In-App Social Post Composer -->
+      <div class="modal-backdrop" id="composerModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <h3>New Vibe Post</h3>
+            <button class="icon-btn" id="closeComposerBtn">✕</button>
+          </div>
+          <div class="composer-tier-row" id="composerTierRow">
+            <button class="filter-chip active" data-tier="5K">5K</button>
+            <button class="filter-chip" data-tier="10K">10K</button>
+            <button class="filter-chip" data-tier="20K">20K</button>
+            <button class="filter-chip" data-tier="50K_PLUS">&gt;=50K</button>
+          </div>
+          <textarea class="text-area" id="composerBody" rows="4" placeholder="Share a run thought, race report, fueling tip, or vibe clip..."></textarea>
+          <div class="composer-media-preview hidden" id="composerMediaPreview"></div>
+          <div class="review-tools">
+            <button class="chip-btn" id="composerCamPhotoBtn">📷 Take Photo</button>
+            <button class="chip-btn" id="composerCamVideoBtn">🎥 Record Video</button>
+          </div>
+          <button class="btn-block primary" id="composerSubmitBtn">Post to Vibrun</button>
+        </div>
+      </div>
+
+      <!-- Full-Screen In-App Camera (Photo + Video + Overlay) -->
+      <div class="camera-modal" id="cameraModal">
+        <div class="camera-top">
+          <button class="cam-pill" id="camCloseBtn">✕</button>
+          <span class="cam-rec-timer" id="camRecTimer">● 00:00</span>
+          <div class="cam-top-right">
+            <button class="cam-pill active" id="camOverlayBtn">Stats ON</button>
+            <button class="cam-pill" id="camFlipBtn">↻</button>
+          </div>
+        </div>
+        <div class="camera-stage">
+          <video id="cameraVideo" playsinline muted></video>
+          <canvas id="cameraCanvas"></canvas>
+          <div class="cam-overlay-preview" id="camOverlayPreview"></div>
+        </div>
+        <div class="camera-bottom">
+          <span class="cam-status" id="camStatus">Tap shutter for instant shot</span>
+          <div class="cam-mode-switch">
+            <button class="cam-mode-btn active" data-mode="PHOTO">PHOTO</button>
+            <button class="cam-mode-btn" data-mode="VIDEO">VIDEO</button>
+          </div>
+          <button class="cam-shutter" id="camShutterBtn" aria-label="Capture photo or video"></button>
+        </div>
+      </div>
+
+      <!-- Share Card PNG Preview Modal -->
+      <div class="modal-backdrop" id="shareCardModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <h3>Vibe Share Card</h3>
+            <button class="icon-btn" id="closeShareCardBtn">✕</button>
+          </div>
+          <canvas id="shareCardCanvas" class="share-card-canvas" width="600" height="750"></canvas>
+          <a class="btn-block primary" id="downloadShareCardLink" download="vibrun-share-card.png">Download PNG Card</a>
+        </div>
+      </div>
+
+      <!-- Wearable Hub Modal (Xiaomi Smart Band 9 Active + Smart Watches) -->
+      <div class="modal-backdrop" id="wearableModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="pill-tag success" id="wearModalBadge">BLE 5.3 · V1 LAUNCH</span>
+              <h3 id="wearModalTitle">Xiaomi Smart Band 9 Active</h3>
+            </div>
+            <button class="icon-btn" id="closeWearableBtn" aria-label="Close wearables">✕</button>
+          </div>
+
+          <!-- Slim 1.47" Band 9 Active Live Capsule Preview -->
+          <div class="band-stage">
+            <div class="band-strap top"></div>
+            <div class="band-capsule" id="bandCapsule">
+              <div class="band-top-row">
+                <span id="bandFaceTime">21:55</span>
+                <span id="bandFaceBat">92%</span>
+              </div>
+              <div class="band-hr-big">
+                <span class="band-heart">♥</span>
+                <span id="bandFaceHr">--</span>
+                <small>BPM</small>
+              </div>
+              <div class="band-zone-tag" id="bandFaceZone">READY</div>
+              <div class="band-sub-metrics">
+                <span id="bandFaceCad">-- spm</span>
+                <span id="bandFaceSpo2">SpO₂ 98%</span>
+              </div>
+              <div class="band-buzz-label hidden" id="bandBuzzLabel">BUZZ</div>
+            </div>
+            <div class="band-strap bottom"></div>
+          </div>
+
+          <div class="wear-status-line" id="wearModalStatus">
+            Model M2435B1 · Connected Phone GPS + Live HR/Cadence
+          </div>
+
+          <div class="install-checks wear-health-row">
+            <span class="check-pill warn" id="chkWearConn">Connection: Disconnected</span>
+            <span class="check-pill" id="chkWearSync">Sync: Idle</span>
+          </div>
+
+          <div class="wear-cta-grid" id="wearConnectActions">
+            <button class="btn-block primary" id="btnPairBandBle">Connect Real Band / Watch (BLE)</button>
+            <button class="btn-block ghost" id="btnScanAllBle">Scan All Nearby Bluetooth</button>
+            <button class="btn-block ghost" id="btnPairBandSim">Pair Band 9 Active (Sim BLE)</button>
+          </div>
+          <div class="card-list compact hidden" id="bleDeviceList"></div>
+          <p class="wear-tip">
+            <strong>Android APK / Chrome tip:</strong> Keep your <strong>Xiaomi Smart Band 9 Active</strong> paired in <strong>Mi Fitness</strong> and enable <strong>Heart Rate Sharing</strong> (<code>0x180D</code>). Inside <code>Vibrun-v1.apk</code>, native BLE finds connected &amp; bonded bands automatically.
+          </p>
+
+          <!-- Live Connected Controls, Data Sync & HR Zones -->
+          <div class="wear-connected-panel hidden" id="wearConnectedPanel">
+            <div class="wear-sync-card">
+              <div class="wear-sync-head">
+                <strong>Wearable Data Sync</strong>
+                <span class="muted" id="wearLastSyncText">Not synced yet</span>
+              </div>
+              <div class="wear-sync-grid">
+                <div><strong id="syncStepsVal">0</strong><span>Steps</span></div>
+                <div><strong id="syncHrVal">--</strong><span>BPM</span></div>
+                <div><strong id="syncSpo2Val">98%</strong><span>SpO₂</span></div>
+                <div><strong id="syncKcalVal">0</strong><span>kcal</span></div>
+              </div>
+              <div class="modal-btn-row" style="margin-top:8px">
+                <button class="btn-mini primary" id="btnSyncWearableNow">⟳ Sync Data Now</button>
+                <button class="btn-mini ghost" id="btnImportBandRun">⬇ Import Band Run</button>
+              </div>
+            </div>
+            <div class="hr-zone-chart" id="hrZoneChart"></div>
+            <div class="wear-toggle-row">
+              <label class="toggle-item">
+                <input type="checkbox" id="toggleWearHaptics" checked />
+                <span>Wrist Haptic Cues (splits &amp; auto-stop)</span>
+              </label>
+              <button class="chip-btn accent" id="btnTestBuzz">Test Buzz</button>
+            </div>
+            <label class="toggle-item">
+              <input type="checkbox" id="toggleTunnelGuard" checked />
+              <span>Tunnel Cadence Guard (anti false auto-pause)</span>
+            </label>
+            <button class="btn-block ghost danger" id="btnDisconnectWearable">Disconnect Wearable</button>
+          </div>
+
+          <h3 class="sub-head">Supported Smart Bands &amp; Watches</h3>
+          <div class="card-list compact" id="wearableCatalogList"></div>
+        </div>
+      </div>
+
+      <!-- Mobile Install Modal (1-Tap PWA + Offline QR + iOS/Android Guides) -->
+      <div class="modal-backdrop" id="installModal">
+        <div class="sheet-card">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="pill-tag success" id="installModeBadge">PWA + ANDROID APK READY</span>
+              <h3>Install Vibrun on Mobile</h3>
+            </div>
+            <button class="icon-btn" id="closeInstallBtn" aria-label="Close install dialog">✕</button>
+          </div>
+
+          <div class="install-checks" id="installChecks">
+            <span class="check-pill" id="chkHttps">HTTPS</span>
+            <span class="check-pill" id="chkSw">Offline SW</span>
+            <span class="check-pill" id="chkStandalone">App Mode</span>
+          </div>
+
+          <button class="btn-block primary hidden" id="btnNativeInstallNow">Install Vibrun Now (1-Tap)</button>
+
+          <div class="qr-box">
+            <canvas id="installQrCanvas" width="204" height="204" aria-label="QR code to open Vibrun on mobile"></canvas>
+            <div class="qr-url-row">
+              <code id="installUrlText">https://127.0.0.1:8443/</code>
+              <button class="btn-mini ghost" id="btnCopyInstallUrl">Copy</button>
+            </div>
+            <span class="muted" id="installQrHint">Scan with your phone camera (same Wi-Fi or hosted HTTPS link).</span>
+          </div>
+
+          <div class="install-guides">
+            <div class="guide-card">
+              <strong>Android (Chrome / Brave)</strong>
+              <p>Tap <b>⋮ → Install app</b> for full standalone offline mode, or download <code>Vibrun-v1.apk</code> from the GitHub Actions workflow artifact.</p>
+            </div>
+            <div class="guide-card">
+              <strong>iPhone / iPad (Safari)</strong>
+              <p>Open the URL in <b>Safari</b> → tap <b>Share (↑)</b> → <b>Add to Home Screen</b> → <b>Add</b>. Launches full-screen offline.</p>
+            </div>
+            <div class="guide-card">
+              <strong>Local Wi-Fi TLS Note</strong>
+              <p>On local <code>https://&lt;LAN-IP&gt;:8443</code>, tap <b>Advanced → Proceed</b> once to trust the local certificate and unlock GPS, Camera &amp; BLE.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional MapLibre GL JS (cached by SW; auto-falls back to built-in 3D terrain canvas offline) -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous" defer></script>
+  <script type="module" src="./js/app.mjs"></script>
+</body>
+</html>

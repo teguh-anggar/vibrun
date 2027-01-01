@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect width="256" height="256" rx="64" fill="#090A0C"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" stroke="#22262E" stroke-width="4"/>
+  <!-- Kinetic V-stride mark -->
+  <path d="M52 72L118 192L152 126" stroke="#D7FF2F" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M138 72L168 128L206 72" stroke="#F4F4F0" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Horizon pulse dot -->
+  <circle cx="196" cy="184" r="14" fill="#FF5722"/>
+</svg>

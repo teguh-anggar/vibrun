@@ -1,0 +1,66 @@
+{
+  "id": "./",
+  "name": "Vibrun — Catch your stride",
+  "short_name": "Vibrun",
+  "description": "Offline-first 3D OSM run tracking, pace-smart auto start/pause/stop, Xiaomi Smart Band 9 Active live HR & cadence, PB vault, direct photo/video capture, and runner networking.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "prefer_related_applications": false,
+  "background_color": "#090A0C",
+  "theme_color": "#090A0C",
+  "categories": ["health", "fitness", "sports", "social"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/vibrun-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "./icons/screenshot-mobile.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Vibrun 3D Offline Run Tracker"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start Run",
+      "short_name": "Run",
+      "description": "Open the 3D OSM pace-smart run tracker",
+      "url": "./#run",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Wearable Hub",
+      "short_name": "Band 9A",
+      "description": "Pair Xiaomi Smart Band 9 Active or smart watch",
+      "url": "./#wearables",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
