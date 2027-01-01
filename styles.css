@@ -1923,3 +1923,49 @@ html, body {
   color: var(--text);
   font-size: 10.5px;
 }
+
+.wear-health-row {
+  justify-content: center;
+  margin: 0 0 10px;
+}
+
+.wear-sync-card {
+  background: var(--surface);
+  border: 1px solid rgba(44, 229, 194, 0.35);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.wear-sync-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.wear-sync-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+
+.wear-sync-grid strong {
+  display: block;
+  font-size: 14px;
+  font-family: var(--font-mono);
+  color: var(--volt);
+}
+
+.wear-sync-grid span {
+  font-size: 9px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+#bleDeviceList {
+  margin-top: 8px;
+}

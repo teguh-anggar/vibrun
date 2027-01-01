@@ -47,8 +47,10 @@ Open the **You** tab → **Install on Mobile Device** to scan the built-in offli
    - Two-pointer sliding-window PB detector across `1K`, `5K`, `10K`, `20K`, `Half`, `Marathon`, and `50K Ultra`.
    - Direct in-app **Photo & Video** capture with toggleable minimalist stat overlays (`VIBRUN · KM · PACE · ♥ BPM`).
    - **Vibes** social feed (Run Cards, Threads, Media posts, Kudos, Replies, PNG Share Card export) and **Crew** runner networking (filter by `5K / 10K / 20K / >= 50K`, Follow, Join Pace Clubs).
-6. **Wearable Connectivity (v1: Xiaomi Smart Band 9 Active `M2435B1`)**
-   - Tap **`Band`** in the top bar for **1-Tap Sim BLE** (live HR `BPM` + `Z1–Z5`, SpO2, wrist cadence `spm`, Tunnel Cadence Guard, wrist-haptic buzz cues) or **Scan Real BLE (Web Bluetooth `0x180D`)** after enabling **Mi Fitness → Profile → Heart Rate Sharing**.
+6. **Wearable Connectivity & Data Sync (v1: Xiaomi Smart Band 9 Active `M2435B1`)**
+   - **Native Android BLE inside `Vibrun-v1.apk`** (`@capacitor-community/bluetooth-le` with Android 12–15 `BLUETOOTH_SCAN` `neverForLocation` + `BLUETOOTH_CONNECT`): discovers OS-connected bands linked to **Mi Fitness**, bonded Bluetooth devices, and live BLE scans.
+   - **Browser Web Bluetooth** (`0x180D`, `0xFE95`, `0xFEE0` + unfiltered **Scan All Nearby Bluetooth** fallback) + auto-reconnect + **1-Tap Sim BLE**.
+   - **Wearable Data Sync:** Live HR (`BPM` + `Z1–Z5`, optical or pace-calibrated fallback), SpO2, steps (`0xFEE0`), kcal, battery `%`, **⟳ Sync Data Now** (persists to `IndexedDB` + `/v1/sync`), **⬇ Import Band Run**, and auto-sync every 15s during active runs.
    - Extensible catalog pre-wired for **Xiaomi Smart Band 9 / 9 Pro**, **Xiaomi Watch S3 / S4**, **Garmin**, **Coros**, and **Apple Watch / Wear OS**.
 
 ---

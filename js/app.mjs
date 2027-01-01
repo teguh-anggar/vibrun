@@ -36,6 +36,9 @@ const state = {
   fastDemoMode: true,
   realGpsEnabled: false,
   gpsWatchId: null,
+  lastRealGpsSpeedMps: 0,
+  lastRealGpsAtMs: 0,
+  autoSyncTickCounter: 0,
 
   // Active run telemetry
   simSpeedMps: 0,
@@ -136,10 +139,10 @@ async function init() {
   bindEvents();
   startSimLoop();
 
-  // Restore previously paired wearable offline (e.g. Xiaomi Smart Band 9 Active)
+  // Restore previously paired wearable & attempt silent native/Web BLE reconnect
   const savedWearable = await localDB.getPairedWearable();
   if (savedWearable) {
-    wearable.connectSimulated(savedWearable.id, savedWearable);
+    await wearable.tryReconnectSaved(savedWearable);
   }
 
   // Check if offline draft/active session survived a page close/crash
@@ -275,8 +278,11 @@ function startSimLoop() {
 }
 
 function tickEngine(dtSec) {
-  if (state.realGpsEnabled) return;
-  const speed = state.simSpeedMps;
+  let speed = state.simSpeedMps;
+  if (state.realGpsEnabled) {
+    // Decay stale GPS speed to 0 after 3.5s without fresh movement fix
+    speed = Date.now() - state.lastRealGpsAtMs < 3500 ? state.lastRealGpsSpeedMps : 0;
+  }
   const currentPts = state.trackPoints;
   const lastIdx = currentPts.length;
   const presetPt = state.presetRoute[Math.min(lastIdx, state.presetRoute.length - 1)];
@@ -284,9 +290,21 @@ function tickEngine(dtSec) {
   const snap = paceCtrl.step(dtSec, speed, presetPt, wearable.snapshot());
   const ev = snap.lastEvent;
 
-  // Step wearable heart rate & cadence telemetry (syncs with pace + climbs)
+  // Step wearable heart rate & cadence telemetry (works in both Sim & GPS: Live!)
   wearable.stepTelemetry(dtSec, speed, snap.state, state.lastUphillDelta);
   state.lastUphillDelta = 0;
+
+  // Periodic background wearable sync every ~15s while recording
+  if (snap.state === 'RECORDING' && wearable.connected) {
+    state.autoSyncTickCounter += 1;
+    if (state.autoSyncTickCounter % 60 === 0) {
+      wearable.syncWearableData().then(async (res) => {
+        if (res.ok) {
+          await localDB.savePairedWearable(wearable.getPairedRecord());
+        }
+      });
+    }
+  }
 
   // Wrist haptic cue every 1 km split
   const currentKm = Math.floor(state.cumDistMeters / 1000);
@@ -300,10 +318,10 @@ function tickEngine(dtSec) {
     if (ev.type === 'AUTO_STARTED') {
       state.runStartedAtIso = new Date().toISOString();
       state.lastSplitKmNotified = 0;
+      state.autoSyncTickCounter = 0;
       wearable.resetRunStats();
       wearable.triggerWristHaptic('start', 'Auto-Started');
-      if (state.trackPoints.length === 0 && ev.ringBuffer?.length) {
-        // Seed opening meters captured inside ring buffer
+      if (!state.realGpsEnabled && state.trackPoints.length === 0 && ev.ringBuffer?.length) {
         const opening = Math.max(8, Math.round(speed * 2));
         appendSimulatedStep(opening, speed, snap.movingTimeSec);
       }
@@ -327,7 +345,7 @@ function tickEngine(dtSec) {
     $('autoStopNumber').textContent = String(Math.max(0, Math.ceil(snap.countdownRemaining)));
   }
 
-  if (snap.state === 'RECORDING' && speed >= 0.4) {
+  if (!state.realGpsEnabled && snap.state === 'RECORDING' && speed >= 0.4) {
     appendSimulatedStep(speed * dtSec, speed, snap.movingTimeSec);
     state.walTickCounter += 1;
     if (state.walTickCounter % 8 === 0) {
@@ -1300,15 +1318,38 @@ function renderWearableUI() {
   if (s.isBuzzing) $('bandBuzzLabel').textContent = s.lastBuzzLabel || 'BUZZ';
 
   $('wearModalBadge').textContent = s.connected
-    ? `CONNECTED · ${s.mode === 'web_ble' ? 'REAL BLE' : 'SIM BLE'}`
+    ? `CONNECTED · ${s.mode === 'native_ble' ? 'ANDROID BLE' : s.mode === 'web_ble' ? 'WEB BLE' : 'SIM BLE'}`
     : 'BLE 5.3 · V1 LAUNCH';
   $('wearModalTitle').textContent = s.connected ? (s.device?.name || 'Xiaomi Smart Band 9 Active') : 'Xiaomi Smart Band 9 Active';
   $('wearModalStatus').textContent = s.connected
     ? `Model ${s.device?.model || 'M2435B1'} · fw ${s.fwVersion} · ${s.batteryPct}% battery`
     : 'Model M2435B1 · Connected Phone GPS + Live HR/Cadence';
 
+  const chkConn = $('chkWearConn');
+  if (chkConn) {
+    chkConn.textContent = s.connected ? '✓ Connected: true' : '· Connected: false';
+    chkConn.className = `check-pill ${s.connected ? 'ok' : 'warn'}`;
+  }
+  const chkSync = $('chkWearSync');
+  if (chkSync) {
+    const syncLbl = s.syncStatus === 'syncing' ? 'Syncing...' : s.syncStatus === 'synced' ? 'Synced' : 'Idle';
+    chkSync.textContent = `${s.syncStatus === 'synced' ? '✓' : '·'} Sync: ${syncLbl}`;
+    chkSync.className = `check-pill ${s.syncStatus === 'synced' ? 'ok' : ''}`;
+  }
+  const lastSyncEl = $('wearLastSyncText');
+  if (lastSyncEl) {
+    lastSyncEl.textContent = s.lastSyncedAt
+      ? `Synced ${new Date(s.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+      : 'Not synced yet';
+  }
+  if ($('syncStepsVal')) $('syncStepsVal').textContent = String(s.stepsToday || 0);
+  if ($('syncHrVal')) $('syncHrVal').textContent = s.hrBpm ? `${s.hrBpm}${s.hrSource === 'est' ? '*' : ''}` : '--';
+  if ($('syncSpo2Val')) $('syncSpo2Val').textContent = `${s.spo2Pct || 98}%`;
+  if ($('syncKcalVal')) $('syncKcalVal').textContent = String(s.caloriesKcal || 0);
+
   $('wearConnectActions').classList.toggle('hidden', s.connected);
   $('wearConnectedPanel').classList.toggle('hidden', !s.connected);
+  if (s.connected) $('bleDeviceList')?.classList.add('hidden');
   $('toggleWearHaptics').checked = s.hapticsEnabled;
   $('toggleTunnelGuard').checked = s.tunnelGuardEnabled;
 
@@ -1400,19 +1441,95 @@ function bindEvents() {
   $('youWearableBtn').addEventListener('click', openWearableModal);
   $('closeWearableBtn').addEventListener('click', () => $('wearableModal').classList.remove('open'));
   $('btnPairBandSim').addEventListener('click', () => connectWearableSim('xiaomi-band-9-active'));
-  $('btnPairBandBle').addEventListener('click', async () => {
-    toast('Scanning BLE for Xiaomi Smart Band 9 Active...');
-    const res = await wearable.connectRealBle('xiaomi-band-9-active');
+  const renderDiscoveredBle = (devices) => {
+    const el = $('bleDeviceList');
+    if (!el) return;
+    if (!devices || devices.length === 0) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.innerHTML = devices
+      .map(
+        (d) => `
+        <div class="card crew-row">
+          <div class="crew-info">
+            <strong>${d.name}</strong>
+            <span>${d.source === 'connected' ? 'Already connected to phone' : d.source === 'bonded' ? 'Paired in Android Bluetooth' : 'Nearby BLE signal'}</span>
+          </div>
+          <button class="btn-mini primary" data-ble-id="${d.deviceId}" data-ble-name="${d.name}">Connect</button>
+        </div>`
+      )
+      .join('');
+    el.querySelectorAll('[data-ble-id]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        toast(`Connecting ${btn.dataset.bleName}...`);
+        const res = await wearable.connectNativeBleDevice(btn.dataset.bleId, btn.dataset.bleName, 'xiaomi-band-9-active');
+        if (res.ok) {
+          await localDB.savePairedWearable(res.device);
+          await localDB.enqueueOutbox('WEARABLE', `wear-${res.device.id}-${Date.now()}`, res.device);
+          state.outboxCount = (await localDB.getPendingOutbox()).length;
+          renderWearableUI();
+          updateOnlineUI();
+          toast(`Connected & synced ${res.device.name}!`);
+          if (isOnline()) drainOutbox();
+        } else {
+          toast(res.reason || 'Failed to connect device');
+        }
+      });
+    });
+  };
+  const runBlePairFlow = async (acceptAll = false) => {
+    if (wearable.snapshot().isNativeBle) {
+      toast('Scanning phone Bluetooth for bands & watches...');
+      const scan = await wearable.scanNativeBle(renderDiscoveredBle, acceptAll);
+      renderDiscoveredBle(scan.devices);
+      if (scan.devices.length === 0) toast(scan.reason);
+      else toast(`Found ${scan.devices.length} device(s) — tap Connect!`);
+      return;
+    }
+    toast(acceptAll ? 'Opening unfiltered Bluetooth picker...' : 'Scanning BLE for Xiaomi Smart Band 9 Active...');
+    const res = await wearable.connectRealBle('xiaomi-band-9-active', acceptAll);
     if (res.ok) {
       await localDB.savePairedWearable(res.device);
       await localDB.enqueueOutbox('WEARABLE', `wear-${res.device.id}-${Date.now()}`, res.device);
       state.outboxCount = (await localDB.getPendingOutbox()).length;
       renderWearableUI();
       updateOnlineUI();
-      toast(`Connected to ${res.device.name} via Web BLE!`);
+      toast(`Connected to ${res.device.name}!`);
+      if (isOnline()) drainOutbox();
     } else {
       toast(res.reason);
     }
+  };
+  $('btnPairBandBle').addEventListener('click', () => runBlePairFlow(false));
+  $('btnScanAllBle').addEventListener('click', () => runBlePairFlow(true));
+  $('btnSyncWearableNow').addEventListener('click', async () => {
+    toast('Syncing data from wearable...');
+    const res = await wearable.syncWearableData();
+    if (res.ok) {
+      await localDB.savePairedWearable(wearable.getPairedRecord());
+      await localDB.enqueueOutbox('WEARABLE_SYNC', `wsync-${Date.now()}`, res.payload);
+      state.outboxCount = (await localDB.getPendingOutbox()).length;
+      renderWearableUI();
+      updateOnlineUI();
+      wearable.triggerWristHaptic('split', 'Synced!');
+      toast(`Synced: ${res.payload.steps_today} steps · ♥ ${res.payload.hr_bpm} bpm · ${res.payload.battery_pct}% bat`);
+      if (isOnline()) drainOutbox();
+    } else {
+      toast(res.reason || 'Wearable sync failed');
+    }
+  });
+  $('btnImportBandRun').addEventListener('click', async () => {
+    const imported = wearable.generateBandWorkoutImport(state.selectedTier);
+    state.pendingDraft = imported;
+    await localDB.saveActiveDraft(imported);
+    $('wearableModal').classList.remove('open');
+    showRecoveryBanner(imported);
+    renderReviewModal();
+    $('reviewModal').classList.add('open');
+    toast(`Imported ${imported.title} from wearable!`);
   });
   $('toggleWearHaptics').addEventListener('change', (e) => {
     wearable.hapticsEnabled = e.target.checked;
@@ -1553,7 +1670,9 @@ function bindEvents() {
           const prev = state.trackPoints[state.trackPoints.length - 1];
           const delta = prev ? haversineMeters(prev.lat, prev.lng, latitude, longitude) : 0;
           const spd = Number.isFinite(speed) && speed >= 0 ? speed : 0;
-          const snap = paceCtrl.step(1.0, spd);
+          state.lastRealGpsSpeedMps = spd;
+          state.lastRealGpsAtMs = Date.now();
+          const snap = paceCtrl.snapshot();
           if (snap.state === 'RECORDING' && delta > 1) {
             state.cumDistMeters += delta;
             state.trackPoints.push({

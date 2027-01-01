@@ -154,7 +154,9 @@ def init_db(db_path: Path = DB_PATH) -> None:
             protocol TEXT,
             battery_pct INTEGER DEFAULT 100,
             connection_mode TEXT DEFAULT 'sim_ble',
-            paired_at TEXT NOT NULL
+            paired_at TEXT NOT NULL,
+            last_sync_json TEXT,
+            synced_at TEXT
         );
 
         CREATE TABLE IF NOT EXISTS personal_bests (
@@ -344,6 +346,14 @@ def init_db(db_path: Path = DB_PATH) -> None:
     ]:
         if col_name not in existing_cols:
             cur.execute(f"ALTER TABLE runs ADD COLUMN {col_name} {col_type}")
+
+    wear_cols = {row[1] for row in cur.execute("PRAGMA table_info(wearables)").fetchall()}
+    for col_name, col_type in [
+        ("last_sync_json", "TEXT"),
+        ("synced_at", "TEXT"),
+    ]:
+        if col_name not in wear_cols:
+            cur.execute(f"ALTER TABLE wearables ADD COLUMN {col_name} {col_type}")
 
     conn.commit()
     conn.close()
@@ -556,9 +566,10 @@ def upsert_post(conn: sqlite3.Connection, payload: dict[str, Any], idem_key: str
 def upsert_wearable(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
     dev_id = payload.get("id") or "xiaomi-band-9-active"
     now = utc_now()
+    sync_json = json.dumps(payload) if payload.get("last_synced_at") else None
     conn.execute(
-        """INSERT INTO wearables (id, name, model, device_type, protocol, battery_pct, connection_mode, paired_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """INSERT INTO wearables (id, name, model, device_type, protocol, battery_pct, connection_mode, paired_at, last_sync_json, synced_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              model = excluded.model,
@@ -566,7 +577,9 @@ def upsert_wearable(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[s
              protocol = excluded.protocol,
              battery_pct = excluded.battery_pct,
              connection_mode = excluded.connection_mode,
-             paired_at = excluded.paired_at""",
+             paired_at = excluded.paired_at,
+             last_sync_json = COALESCE(excluded.last_sync_json, wearables.last_sync_json),
+             synced_at = COALESCE(excluded.synced_at, wearables.synced_at)""",
         (
             dev_id,
             payload.get("name") or "Xiaomi Smart Band 9 Active",
@@ -576,9 +589,11 @@ def upsert_wearable(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[s
             int(payload.get("battery_pct") or 100),
             payload.get("connection_mode") or "sim_ble",
             payload.get("paired_at") or now,
+            sync_json,
+            payload.get("last_synced_at"),
         ),
     )
-    return {"ok": True, "id": dev_id, "name": payload.get("name") or "Xiaomi Smart Band 9 Active"}
+    return {"ok": True, "id": dev_id, "name": payload.get("name") or "Xiaomi Smart Band 9 Active", "synced_at": payload.get("last_synced_at")}
 
 
 def toggle_like(conn: sqlite3.Connection, post_id: str) -> dict[str, Any]:
@@ -800,7 +815,7 @@ class VibrunHandler(SimpleHTTPRequestHandler):
                     elif etype == "CLUB_JOIN":
                         r = toggle_club(conn, data.get("club_id", ""))
                         results.append({"outbox_id": item.get("outbox_id"), "ok": r.get("ok", True), "result": r})
-                    elif etype == "WEARABLE":
+                    elif etype == "WEARABLE" or etype == "WEARABLE_SYNC":
                         r = upsert_wearable(conn, data)
                         results.append({"outbox_id": item.get("outbox_id"), "ok": r.get("ok", True), "result": r})
                     else:

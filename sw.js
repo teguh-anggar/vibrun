@@ -1,4 +1,4 @@
-const CACHE_SHELL = 'vibrun-shell-v3';
+const CACHE_SHELL = 'vibrun-shell-v4';
 const CACHE_TILES = 'vibrun-tiles-v1';
 
 const APP_SHELL = [
@@ -13,6 +13,7 @@ const APP_SHELL = [
   './icons/apple-touch-icon.png',
   './js/core-engine.mjs',
   './js/wearable.mjs',
+  './js/cap-ble-bundle.mjs',
   './js/install.mjs',
   './js/db.mjs',
   './js/map3d.mjs',

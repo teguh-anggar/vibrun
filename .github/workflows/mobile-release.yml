@@ -160,8 +160,11 @@ jobs:
       - name: Prepare static mobile web bundle
         run: bash ./scripts/prepare-www.sh
 
-      - name: Install Capacitor 6 packages
+      - name: Install Capacitor 6 + Native BLE packages
         run: npm install --no-audit --no-fund
+
+      - name: Bundle native BLE plugin into www/js/cap-ble-bundle.mjs
+        run: npm run bundle:ble
 
       - name: Generate, sync & configure Android project
         run: |

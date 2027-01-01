@@ -466,16 +466,39 @@
             Model M2435B1 · Connected Phone GPS + Live HR/Cadence
           </div>
 
-          <div class="wear-cta-grid" id="wearConnectActions">
-            <button class="btn-block primary" id="btnPairBandSim">Pair Band 9 Active (Sim BLE)</button>
-            <button class="btn-block ghost" id="btnPairBandBle">Scan Real BLE (Web Bluetooth)</button>
+          <div class="install-checks wear-health-row">
+            <span class="check-pill warn" id="chkWearConn">Connection: Disconnected</span>
+            <span class="check-pill" id="chkWearSync">Sync: Idle</span>
           </div>
+
+          <div class="wear-cta-grid" id="wearConnectActions">
+            <button class="btn-block primary" id="btnPairBandBle">Connect Real Band / Watch (BLE)</button>
+            <button class="btn-block ghost" id="btnScanAllBle">Scan All Nearby Bluetooth</button>
+            <button class="btn-block ghost" id="btnPairBandSim">Pair Band 9 Active (Sim BLE)</button>
+          </div>
+          <div class="card-list compact hidden" id="bleDeviceList"></div>
           <p class="wear-tip">
-            Real hardware tip: open <strong>Mi Fitness → Profile → Heart Rate Sharing</strong> so your Xiaomi Smart Band 9 Active broadcasts standard BLE <code>0x180D</code>.
+            <strong>Android APK / Chrome tip:</strong> Keep your <strong>Xiaomi Smart Band 9 Active</strong> paired in <strong>Mi Fitness</strong> and enable <strong>Heart Rate Sharing</strong> (<code>0x180D</code>). Inside <code>Vibrun-v1.apk</code>, native BLE finds connected &amp; bonded bands automatically.
           </p>
 
-          <!-- Live Connected Controls & HR Zones -->
+          <!-- Live Connected Controls, Data Sync & HR Zones -->
           <div class="wear-connected-panel hidden" id="wearConnectedPanel">
+            <div class="wear-sync-card">
+              <div class="wear-sync-head">
+                <strong>Wearable Data Sync</strong>
+                <span class="muted" id="wearLastSyncText">Not synced yet</span>
+              </div>
+              <div class="wear-sync-grid">
+                <div><strong id="syncStepsVal">0</strong><span>Steps</span></div>
+                <div><strong id="syncHrVal">--</strong><span>BPM</span></div>
+                <div><strong id="syncSpo2Val">98%</strong><span>SpO₂</span></div>
+                <div><strong id="syncKcalVal">0</strong><span>kcal</span></div>
+              </div>
+              <div class="modal-btn-row" style="margin-top:8px">
+                <button class="btn-mini primary" id="btnSyncWearableNow">⟳ Sync Data Now</button>
+                <button class="btn-mini ghost" id="btnImportBandRun">⬇ Import Band Run</button>
+              </div>
+            </div>
             <div class="hr-zone-chart" id="hrZoneChart"></div>
             <div class="wear-toggle-row">
               <label class="toggle-item">
