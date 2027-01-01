@@ -7,12 +7,14 @@ Minimalist, offline-first **Run Vibes** mobile app delivered as an installable *
 ## Install on Any Mobile Device (3 Ready Paths)
 
 ### 1. Instant 1-Link Install — iPhone & Android (GitHub Pages PWA)
-After pushing `main` to GitHub, `.github/workflows/mobile-release.yml` automatically publishes the static offline bundle over trusted **HTTPS** to **GitHub Pages** (`https://teguh-anggar.github.io/vibrun/`):
+After pushing `main` to GitHub, `.github/workflows/mobile-release.yml` automatically publishes the static offline bundle to the `gh-pages` branch (and deploys via workflow mode if selected) over trusted **HTTPS** at `https://teguh-anggar.github.io/vibrun/`:
 - **iPhone / iPad (Safari):** Open the link → **Share (↑)** → **Add to Home Screen** → **Add**.
 - **Android (Chrome / Brave / Edge):** Open the link → tap **Install Vibrun Now** (or **⋮ → Install app**).
 
 ### 2. Direct Downloadable Android `.apk` (`Vibrun-v1.apk`)
-Every push to `main` (or manual **Run workflow** in GitHub Actions) also compiles a standalone **`Vibrun-v1.apk`** via **Capacitor** and uploads it as an artifact named **`Vibrun-v1-Android-APK`**. Download and share that single `.apk` file to install directly on Android devices.
+Every push to `main` (or manual **Run workflow** in GitHub Actions) compiles a standalone **`Vibrun-v1.apk`** via **Capacitor 6 + Android SDK 34** with Vibrun's launcher icons and GPS/Camera/BLE permissions, then publishes it to both:
+- **Direct Phone Download (no unzip needed):** `https://github.com/teguh-anggar/vibrun/releases/download/v1.0-latest/Vibrun-v1.apk`
+- **Actions Artifact:** **`Vibrun-v1-Android-APK`** under the **Actions** tab.
 
 ### 3. Local Wi-Fi HTTPS Install + QR Scan (From Your Computer)
 ```bash

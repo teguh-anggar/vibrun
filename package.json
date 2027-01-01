@@ -7,11 +7,14 @@
     "prepare:www": "bash ./scripts/prepare-www.sh",
     "cap:add:android": "npx cap add android",
     "cap:sync": "bash ./scripts/prepare-www.sh && npx cap sync android",
-    "apk:debug": "bash ./scripts/prepare-www.sh && npx cap sync android && (cd android && ./gradlew assembleDebug)"
+    "android:configure": "python3 ./scripts/configure-android.py",
+    "apk:debug": "bash ./scripts/prepare-www.sh && npx cap sync android && python3 ./scripts/configure-android.py && (cd android && ./gradlew assembleDebug)"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/core": "6.2.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^7.0.0",
-    "@capacitor/cli": "^7.0.0",
-    "@capacitor/core": "^7.0.0"
+    "@capacitor/cli": "6.2.0"
   }
 }

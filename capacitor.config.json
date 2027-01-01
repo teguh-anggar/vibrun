@@ -2,7 +2,6 @@
   "appId": "app.vibrun.mobile",
   "appName": "Vibrun",
   "webDir": "www",
-  "bundledWebRuntime": false,
   "android": {
     "backgroundColor": "#090A0C",
     "allowMixedContent": true

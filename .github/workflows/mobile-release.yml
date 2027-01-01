@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -15,7 +15,95 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy-pwa-pages:
+  publish-gh-pages:
+    runs-on: ubuntu-latest
+    outputs:
+      workflow_mode: ${{ steps.pages_check.outputs.workflow_mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare static PWA bundle
+        run: bash ./scripts/prepare-www.sh
+
+      - name: Push static PWA bundle to gh-pages branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          cp -a ./www/. "${TMP_DIR}/"
+          cd "${TMP_DIR}"
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: deploy Vibrun PWA to gh-pages"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
+          rm -rf "${TMP_DIR}"
+
+      - name: Ensure GitHub Pages site configuration
+        id: pages_check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          token = os.environ["GITHUB_TOKEN"]
+          repo = os.environ["REPO"]
+          owner, name = repo.split("/", 1)
+          live_url = f"https://{owner}.github.io/{name}/"
+          api = f"https://api.github.com/repos/{repo}/pages"
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "vibrun-pages-setup",
+              "Content-Type": "application/json",
+          }
+
+          workflow_mode = "false"
+          note = ""
+
+          try:
+              req = urllib.request.Request(api, headers=headers)
+              with urllib.request.urlopen(req) as resp:
+                  info = json.loads(resp.read().decode())
+              build_type = info.get("build_type", "legacy")
+              live_url = info.get("html_url") or live_url
+              if build_type == "workflow":
+                  workflow_mode = "true"
+                  note = f"Pages uses GitHub Actions workflow mode -> running deploy-pages job for {live_url}"
+              else:
+                  note = f"Pages active from gh-pages branch -> {live_url}"
+          except urllib.error.HTTPError as err:
+              if err.code == 404:
+                  # Try auto-enabling GitHub Pages from the gh-pages branch we just pushed
+                  body = json.dumps({"source": {"branch": "gh-pages", "path": "/"}}).encode()
+                  try:
+                      req2 = urllib.request.Request(api, data=body, headers=headers, method="POST")
+                      with urllib.request.urlopen(req2) as resp2:
+                          info2 = json.loads(resp2.read().decode())
+                      live_url = info2.get("html_url") or live_url
+                      note = f"Auto-enabled GitHub Pages from gh-pages branch -> {live_url}"
+                  except urllib.error.HTTPError as err2:
+                      note = (
+                          f"Published ./www to gh-pages branch (auto-enable returned HTTP {err2.code}). "
+                          f"Enable once in Settings -> Pages -> Branch: gh-pages / (root) -> {live_url}"
+                      )
+              else:
+                  note = f"Published ./www to gh-pages branch (Pages API check HTTP {err.code})."
+
+          print(note)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"workflow_mode={workflow_mode}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"### Vibrun PWA Pages\n\n{note}\n")
+          PY
+
+  deploy-pages-workflow:
+    needs: publish-gh-pages
+    if: needs.publish-gh-pages.outputs.workflow_mode == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -45,39 +133,51 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
 
-      - name: Setup Java 21
+      - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure pre-installed Android SDK 34
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "sdkmanager not found under ${SDK_ROOT}"
+            exit 1
+          fi
+          yes | "${SDKMANAGER}" --licenses > /dev/null 2>&1 || true
+          "${SDKMANAGER}" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Prepare static mobile web bundle
         run: bash ./scripts/prepare-www.sh
 
-      - name: Install Capacitor CLI & Android platform
+      - name: Install Capacitor 6 packages
         run: npm install --no-audit --no-fund
 
-      - name: Generate & sync Android project
+      - name: Generate, sync & configure Android project
         run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+          rm -rf android
+          npx cap add android
           npx cap sync android
+          python3 -m pip install --quiet pillow || true
+          python3 ./scripts/configure-android.py
 
-      - name: Build debug APK
+      - name: Build Vibrun-v1.apk
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../Vibrun-v1.apk
+          ls -lh ../Vibrun-v1.apk
 
       - name: Upload downloadable Vibrun-v1.apk artifact
         uses: actions/upload-artifact@v4
@@ -85,3 +185,13 @@ jobs:
           name: Vibrun-v1-Android-APK
           path: Vibrun-v1.apk
           retention-days: 30
+
+      - name: Publish direct APK download on GitHub Releases
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-latest
+          name: "Vibrun v1 Android APK"
+          body: "Direct installable Android APK build of Vibrun (offline-first 3D run tracker + Xiaomi Smart Band 9 Active BLE hub)."
+          files: Vibrun-v1.apk
+          make_latest: "true"
